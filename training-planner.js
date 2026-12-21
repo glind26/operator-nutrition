@@ -3,9 +3,9 @@ const KEY='onTrainingPrograms_v1';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const read=()=>{try{const x=JSON.parse(localStorage.getItem(KEY)||'null');return x&&Array.isArray(x.programs)?{...x,events:Array.isArray(x.events)?x.events:[]}:{programs:[],events:[],activeId:null}}catch{return{programs:[],events:[],activeId:null}}};
+const pad=n=>String(n).padStart(2,'0');
 let db=read(),view='month',cursor=new Date(),selectedDate=key(new Date()),selectedWorkoutId=null;
 const save=()=>localStorage.setItem(KEY,JSON.stringify(db));
-const pad=n=>String(n).padStart(2,'0');
 function key(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
 const parseDate=s=>{const [y,m,d]=String(s).split('-').map(Number);return new Date(y,m-1,d,12)};
 const shift=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
