@@ -10,7 +10,7 @@ function key(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate
 const parseDate=s=>{const [y,m,d]=String(s).split('-').map(Number);return new Date(y,m-1,d,12)};
 const shift=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 const fmtDate=d=>d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
-const active=()=>db.programs.find(p=>p.id===db.activeId)||null;
+const active=()=>db.programs.find(p=>p&&p.id===db.activeId&&p.program&&Array.isArray(p.program.workouts))||null;
 const toast=m=>{const t=$('toast');if(t){t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200)}};
 function validate(p){
  if(!p||p.format!=='on-training-program')throw Error('This is not an ON training program file.');
@@ -34,10 +34,11 @@ function validate(p){
 }
 function workoutsOn(date){
  const out=[];
- db.programs.forEach(p=>p.program.workouts.forEach(w=>{
+ db.programs.forEach(p=>{if(!p||!p.program||!Array.isArray(p.program.workouts)||!p.startDate)return;p.program.workouts.forEach(w=>{
+  if(!w||!Number.isInteger(w.week)||!Number.isInteger(w.dayOffset))return;
   const d=shift(parseDate(p.startDate),(w.week-1)*7+w.dayOffset);
   if(key(d)===date)out.push({kind:'workout',workout:w,program:p,done:!!p.completed?.[w.id]});
- }));
+ });});
  return out;
 }
 function eventsOn(date){return db.events.filter(e=>e.date===date).map(event=>({kind:'event',event}))}
@@ -45,9 +46,9 @@ function entriesOn(date){return [...workoutsOn(date),...eventsOn(date)]}
 function renderPrograms(){
  const sel=$('tpProgramSelect'),list=$('tpProgramSummary');
  if(!sel||!list)return;
- sel.innerHTML=db.programs.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.program.name)+' · '+esc(p.startDate)+'</option>').join('');
+ sel.innerHTML=db.programs.filter(p=>p&&p.program&&Array.isArray(p.program.workouts)).map(p=>'<option value="'+esc(p.id)+'">'+esc(p.program.name||'Untitled program')+' · '+esc(p.startDate||'No start date')+'</option>').join('');
  if(db.activeId&&db.programs.some(p=>p.id===db.activeId))sel.value=db.activeId;
- else if(db.programs.length){db.activeId=db.programs[0].id;sel.value=db.activeId;save()}
+ else if(db.programs.some(p=>p&&p.program&&Array.isArray(p.program.workouts))){db.activeId=db.programs.find(p=>p&&p.program&&Array.isArray(p.program.workouts)).id;sel.value=db.activeId;save()}
  const p=active();
  if(!p){list.innerHTML='<p class="hint">No program imported. Your calendar can still contain standalone events.</p>';$('tpStartDate').value='';$('tpRemoveProgram').disabled=true}
  else{
@@ -162,7 +163,7 @@ function init(){
  $('tcEventModal').addEventListener('keydown',e=>{if(e.key==='Escape')closeEventForm()});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDetail();closeEventForm()}});
  $('tpRemoveProgram').onclick=()=>{const p=active();if(!p)return;if(!confirm('Remove this imported program and its completion marks? Standalone calendar events and all other ON data will remain.'))return;db.programs=db.programs.filter(x=>x.id!==p.id);db.activeId=db.programs[0]?.id||null;closeDetail();save();renderPrograms();toast('Program removed; personal events kept')};
- renderPrograms();renderCalendar();
+ try{renderPrograms();renderCalendar()}catch(error){console.error('ON calendar render failed:',error);const grid=$('tpCalendar');if(grid)grid.innerHTML='<p class="hint">The calendar hit a data issue while loading. Your saved data has not been changed. Refresh ON and try again.</p>';const status=$('tpImportStatus');if(status)status.textContent='Calendar loading error: '+(error&&error.message?error.message:'Unknown error')}
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
