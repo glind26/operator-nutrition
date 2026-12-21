@@ -1,4 +1,4 @@
-const C='operator-nutrition-v23';
+const C='operator-nutrition-v24';
 const F=['./','./index.html','./app.js','./training-planner.js','./sample-training-program.json','./manifest.webmanifest','./icon.svg','./strength.js','./garmin.js','./garmin-health.js','./training-load.js','./performance-tests.js','./settings.js'];
 
 self.addEventListener('install',event=>{
