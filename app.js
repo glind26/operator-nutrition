@@ -13,4 +13,52 @@ $('weightForm').onsubmit=e=>{e.preventDefault();let value=n($('weightInput').val
 function fill(){let x=p();for(let [id,key] of Object.entries({feet:'feet',inches:'inches',age:'age',sex:'sex',currentWt:'weight',goalWt:'goal',activity:'activity',pace:'pace',proteinTarget:'protein'}))$(id).value=x[key]}fill();
 $('settingsForm').onsubmit=e=>{e.preventDefault();Object.assign(p(),{feet:n($('feet').value),inches:n($('inches').value),age:n($('age').value),sex:$('sex').value,weight:n($('currentWt').value),goal:n($('goalWt').value),activity:n($('activity').value),pace:n($('pace').value),protein:n($('proteinTarget').value)});let t=targets();p().carbs=Math.max(100,Math.round((t.cal-p().protein*4-p().fat*9)/4));p().fat=Math.round(p().weight*.35);save();render();toast('Targets updated')};
 async function search(){let q=$('foodSearch').value.trim();if(!q)return;$('results').innerHTML='<p class="hint">Searching…</p>';try{let r=await fetch('https://world.openfoodfacts.org/cgi/search.pl?search_terms='+encodeURIComponent(q)+'&search_simple=1&action=process&json=1&page_size=8');if(!r.ok)throw 0;let d=await r.json(),items=(d.products||[]).filter(x=>x.product_name&&x.nutriments).slice(0,8);window.foundFoods=items.map(x=>{let z=x.nutriments||{};return{name:x.product_name,cal:Math.round(z['energy-kcal_100g']||0),pro:Math.round(z.proteins_100g||0),carb:Math.round(z.carbohydrates_100g||0),fat:Math.round(z.fat_100g||0),meal:'Snack'}});$('results').innerHTML=window.foundFoods.length?window.foundFoods.map((f,i)=>'<div class="result"><span><b>'+esc(f.name)+'</b><small>Per 100g · '+f.cal+' kcal · P '+f.pro+'g · C '+f.carb+'g · F '+f.fat+'g</small></span><button data-found="'+i+'">Add</button></div>').join(''):'<p class="hint">No matches. Try another search or add manually.</p>'}catch{$('results').innerHTML='<p class="hint">Food search unavailable. Check connection or use manual entry.</p>'}}
-$('searchBtn').onclick=search;$('foodSearch').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search()}};$('results').onclick=e=>{let b=e.target.closest('[data-found]');if(b){today().foods.push(window.foundFoods[n(b.dataset.found)]);save();render();toast('Added per 100g — adjust serving if needed')}};render();if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+$('searchBtn').onclick=search;$('foodSearch').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search()}};$('results').onclick=e=>{let b=e.target.closest('[data-found]');if(b){today().foods.push(window.foundFoods[n(b.dataset.found)]);save();render();toast('Added per 100g — adjust serving if needed')}};render();
+const ON_VERSION='1.0.0';
+const versionStatus=document.getElementById('onVersionStatus');
+const refreshButton=document.getElementById('onRefreshApp');
+const versionLabel=document.getElementById('onInstalledVersion');
+if(versionLabel)versionLabel.textContent='v'+ON_VERSION;
+async function checkONVersion(){
+  if(!versionStatus)return;
+  try{
+    const response=await fetch('./version.json?check='+Date.now(),{cache:'no-store'});
+    if(!response.ok)throw new Error('Version check unavailable');
+    const latest=await response.json();
+    const newest=String(latest.version||ON_VERSION);
+    versionStatus.textContent=newest===ON_VERSION?'You’re running the latest version (v'+ON_VERSION+').':'Update available: v'+newest+' · This device: v'+ON_VERSION+'. Tap Refresh ON.';
+    return newest;
+  }catch{
+    versionStatus.textContent='Could not check the latest version. Your installed version is v'+ON_VERSION+'.';
+    return null;
+  }
+}
+if('serviceWorker'in navigator){
+  let registration;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(window.onRefreshWaiting){window.onRefreshWaiting=false;location.reload()}});
+  addEventListener('load',async()=>{
+    try{registration=await navigator.serviceWorker.register('./sw.js');await checkONVersion()}catch{await checkONVersion()}
+  });
+}
+if(refreshButton)refreshButton.addEventListener('click',async()=>{
+  refreshButton.disabled=true;
+  refreshButton.textContent='Checking…';
+  const newest=await checkONVersion();
+  try{
+    if('serviceWorker'in navigator){
+      const reg=await navigator.serviceWorker.getRegistration();
+      if(reg){await reg.update();if(reg.waiting){window.onRefreshWaiting=true;reg.waiting.postMessage({type:'SKIP_WAITING'});return}}
+    }
+    if(newest&&newest!==ON_VERSION){
+      versionStatus.textContent='A newer version is published, but iOS has not installed it yet. Close ON, reopen it, then tap Refresh ON again.';
+    }else{
+      versionStatus.textContent='ON is up to date (v'+ON_VERSION+'). Reloading…';
+      setTimeout(()=>location.reload(),250);
+    }
+  }catch{
+    versionStatus.textContent='Update check failed. Try opening ON in Safari, then tap Refresh ON again.';
+  }finally{
+    refreshButton.disabled=false;
+    refreshButton.textContent='↻ Check for updates / Refresh ON';
+  }
+});
