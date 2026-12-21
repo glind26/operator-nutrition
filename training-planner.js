@@ -102,7 +102,7 @@ function init(){
  $('tpImportStart').value=key(new Date());
  $('tpImportButton').onclick=()=>$('tpProgramFile').click();
  $('tpProgramFile').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(f){$('tpImportStatus').textContent='Validating program…';importFile(f)}e.target.value=''});
- $('tpProgramSelect').addEventListener('change',e=>{db.activeId=e.target.value;week=1;selectedWorkoutId=null;save();renderPrograms()});
+ $('tpProgramSelect').addEventListener('change',e=>{db.activeId=e.target.value;week=1;selectedWorkoutId=null;closeDetail();save();renderPrograms()});
  $('tpStartDate').addEventListener('change',e=>{const p=active();if(!p||!e.target.value)return;p.startDate=e.target.value;week=1;selectedWorkoutId=null;save();renderPrograms();toast('Program start date updated')});
  $('tpPrevWeek').onclick=()=>{week=Math.max(1,week-1);selectedWorkoutId=null;renderCalendar()};
  $('tpNextWeek').onclick=()=>{const p=active();week=Math.min(p?p.program.durationWeeks:1,week+1);selectedWorkoutId=null;renderCalendar()};
