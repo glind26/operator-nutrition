@@ -1,1 +1,60 @@
-const C='operator-nutrition-v20',F=['./','./index.html','./app.js','./training-planner.js','./sample-training-program.json','./manifest.webmanifest','./icon.svg','./strength.js','./garmin.js','./garmin-health.js','./training-load.js','./performance-tests.js','./settings.js'];self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>self.skipWaiting())));self.addEventListener('activate',e=>e.waitUntil(Promise.all([caches.keys().then(a=>Promise.all(a.filter(x=>x!==C).map(x=>caches.delete(x)))),self.clients.claim()])));self.addEventListener('message',e=>{if(e.data&&e.data.type==='SKIP_WAITING')self.skipWaiting()});self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;if(new URL(e.request.url).pathname.endsWith('/version.json')){e.respondWith(fetch(e.request,{cache:'no-store'}));return;}e.respondWith(caches.match(e.request).then(x=>x||fetch(e.request).then(r=>{if(r.ok&&new URL(e.request.url).origin===location.origin){let q=r.clone();caches.open(C).then(c=>c.put(e.request,q))}return r}).catch(()=>caches.match('./index.html'))))});
+const C='operator-nutrition-v21';
+const F=['./','./index.html','./app.js','./training-planner.js','./sample-training-program.json','./manifest.webmanifest','./icon.svg','./strength.js','./garmin.js','./garmin-health.js','./training-load.js','./performance-tests.js','./settings.js'];
+
+self.addEventListener('install',event=>{
+  event.waitUntil(caches.open(C).then(cache=>cache.addAll(F)).then(()=>self.skipWaiting()));
+});
+
+self.addEventListener('activate',event=>{
+  event.waitUntil(Promise.all([
+    caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==C).map(key=>caches.delete(key)))),
+    self.clients.claim()
+  ]));
+});
+
+self.addEventListener('message',event=>{
+  if(event.data&&event.data.type==='SKIP_WAITING')self.skipWaiting();
+});
+
+self.addEventListener('fetch',event=>{
+  const request=event.request;
+  if(request.method!=='GET')return;
+
+  const url=new URL(request.url);
+  if(url.origin!==self.location.origin)return;
+
+  const isVersion=url.pathname.endsWith('/version.json');
+  const isAppShell=request.mode==='navigate' ||
+    url.pathname.endsWith('.html') ||
+    url.pathname.endsWith('.js') ||
+    url.pathname==='/' ||
+    url.pathname.endsWith('/');
+
+  if(isVersion){
+    event.respondWith(fetch(request,{cache:'no-store'}));
+    return;
+  }
+
+  if(isAppShell){
+    event.respondWith(
+      fetch(request,{cache:'no-store'}).then(response=>{
+        if(response&&response.ok){
+          const copy=response.clone();
+          caches.open(C).then(cache=>cache.put(request,copy));
+        }
+        return response;
+      }).catch(()=>caches.match(request).then(cached=>cached||caches.match('./index.html')))
+    );
+    return;
+  }
+
+  event.respondWith(
+    caches.match(request).then(cached=>cached||fetch(request).then(response=>{
+      if(response&&response.ok){
+        const copy=response.clone();
+        caches.open(C).then(cache=>cache.put(request,copy));
+      }
+      return response;
+    }))
+  );
+});
