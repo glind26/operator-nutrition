@@ -1,0 +1,181 @@
+{
+  "format": "on-training-program",
+  "formatVersion": 1,
+  "programId": "on-import-test-2-week",
+  "name": "ON Import Test Program",
+  "description": "A software test fixture used to verify JSON import, calendar scheduling, workout details, and completion tracking. This is NOT a training prescription. Do not perform these test entries as workouts.",
+  "programType": "TEST_ONLY",
+  "durationWeeks": 2,
+  "objectives": [
+    "Verify program metadata imports correctly",
+    "Verify six scheduled sessions appear across two calendar weeks",
+    "Verify workout details and completion tracking work"
+  ],
+  "methodology": {
+    "name": "Software import fixture — no training methodology",
+    "summary": "This sample contains placeholder test sessions only. It is not based on an exercise-science protocol and is not intended to improve fitness.",
+    "sources": []
+  },
+  "assumptions": [
+    "Test data only; not a real exercise plan."
+  ],
+  "progressionNotes": [
+    "No physical progression is prescribed. Week 2 repeats the same placeholder structure to test calendar navigation."
+  ],
+  "assessments": [
+    {
+      "week": 1,
+      "title": "Import check",
+      "description": "Confirm the program name, duration, and six workouts are visible."
+    },
+    {
+      "week": 2,
+      "title": "Calendar and completion check",
+      "description": "Navigate to week 2 and mark a placeholder session complete."
+    }
+  ],
+  "workouts": [
+    {
+      "id": "test-w1-d1",
+      "week": 1,
+      "dayOffset": 0,
+      "discipline": "Test",
+      "title": "Import test session 01",
+      "sessionType": "TEST DATA",
+      "objective": "Verify the first calendar entry renders.",
+      "description": "Placeholder entry only. Do not perform as exercise.",
+      "durationMinutes": 15,
+      "distance": null,
+      "load": null,
+      "targetIntensity": "Not applicable",
+      "steps": [
+        {
+          "label": "Metadata check",
+          "details": "Confirm title, date, duration, and objective display."
+        },
+        {
+          "label": "Detail check",
+          "details": "Open this entry and confirm the instructions and rationale display."
+        }
+      ],
+      "rationale": "This entry exists only to test calendar placement and detail rendering.",
+      "progression": "None — test fixture only.",
+      "recoveryNotes": "No physical activity is prescribed."
+    },
+    {
+      "id": "test-w1-d3",
+      "week": 1,
+      "dayOffset": 2,
+      "discipline": "Test",
+      "title": "Import test session 02",
+      "sessionType": "TEST DATA",
+      "objective": "Verify a midweek calendar entry renders.",
+      "description": "Placeholder entry only. Do not perform as exercise.",
+      "durationMinutes": 20,
+      "distance": null,
+      "load": null,
+      "targetIntensity": "Not applicable",
+      "steps": [
+        {
+          "label": "Calendar check",
+          "details": "Confirm this entry appears two days after the program start date."
+        }
+      ],
+      "rationale": "Tests day-offset scheduling and multi-session rendering.",
+      "progression": "None — test fixture only.",
+      "recoveryNotes": "No physical activity is prescribed."
+    },
+    {
+      "id": "test-w1-d5",
+      "week": 1,
+      "dayOffset": 4,
+      "discipline": "Test",
+      "title": "Import test session 03",
+      "sessionType": "TEST DATA",
+      "objective": "Verify multiple entries can appear in one week.",
+      "description": "Placeholder entry only. Do not perform as exercise.",
+      "durationMinutes": 10,
+      "distance": null,
+      "load": null,
+      "targetIntensity": "Not applicable",
+      "steps": [
+        {
+          "label": "Completion check",
+          "details": "Use the Mark complete control and verify the status changes."
+        }
+      ],
+      "rationale": "Tests completion tracking without writing to the existing workout log.",
+      "progression": "None — test fixture only.",
+      "recoveryNotes": "No physical activity is prescribed."
+    },
+    {
+      "id": "test-w2-d1",
+      "week": 2,
+      "dayOffset": 0,
+      "discipline": "Test",
+      "title": "Week 2 import test session 01",
+      "sessionType": "TEST DATA",
+      "objective": "Verify week navigation and date calculations.",
+      "description": "Placeholder entry only. Do not perform as exercise.",
+      "durationMinutes": 15,
+      "distance": null,
+      "load": null,
+      "targetIntensity": "Not applicable",
+      "steps": [
+        {
+          "label": "Week navigation",
+          "details": "Use the next-week control and confirm this entry appears in week 2."
+        }
+      ],
+      "rationale": "Tests second-week scheduling.",
+      "progression": "None — test fixture only.",
+      "recoveryNotes": "No physical activity is prescribed."
+    },
+    {
+      "id": "test-w2-d3",
+      "week": 2,
+      "dayOffset": 2,
+      "discipline": "Test",
+      "title": "Week 2 import test session 02",
+      "sessionType": "TEST DATA",
+      "objective": "Verify detail view still works in later weeks.",
+      "description": "Placeholder entry only. Do not perform as exercise.",
+      "durationMinutes": 20,
+      "distance": null,
+      "load": null,
+      "targetIntensity": "Not applicable",
+      "steps": [
+        {
+          "label": "Detail check",
+          "details": "Open this entry and inspect its instructions."
+        }
+      ],
+      "rationale": "Tests detail rendering in week 2.",
+      "progression": "None — test fixture only.",
+      "recoveryNotes": "No physical activity is prescribed."
+    },
+    {
+      "id": "test-w2-d5",
+      "week": 2,
+      "dayOffset": 4,
+      "discipline": "Test",
+      "title": "Week 2 import test session 03",
+      "sessionType": "TEST DATA",
+      "objective": "Verify completion persistence across calendar navigation.",
+      "description": "Placeholder entry only. Do not perform as exercise.",
+      "durationMinutes": 10,
+      "distance": null,
+      "load": null,
+      "targetIntensity": "Not applicable",
+      "steps": [
+        {
+          "label": "Persistence check",
+          "details": "Mark complete, navigate away, then return and confirm it remains complete."
+        }
+      ],
+      "rationale": "Tests saved completion state.",
+      "progression": "None — test fixture only.",
+      "recoveryNotes": "No physical activity is prescribed."
+    }
+  ]
+}
