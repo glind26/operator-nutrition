@@ -94,7 +94,7 @@ function renderSelectedDay(){
    return '<button class="tc-entry tc-workout" data-tp-workout="'+esc(w.id)+'" data-tp-program="'+esc(item.program.id)+'"><span><b>'+esc(w.title)+'</b><small>PROGRAM · '+esc(item.program.program.name)+' · '+esc(w.discipline)+(w.durationMinutes?' · '+w.durationMinutes+' min':'')+'</small></span><strong>'+(item.done?'✓':'›')+'</strong></button>';
   }
   const e=item.event;
-  return '<div class="tc-entry tc-personal"><span><b>'+esc(e.title)+'</b><small>'+esc(e.type)+' '+(e.notes?'· '+esc(e.notes):'')+'</small></span><button class="tc-delete" data-delete-event="'+esc(e.id)+'" aria-label="Delete '+esc(e.title)+'">×</button></div>';
+  return '<button type="button" class="tc-entry tc-personal" data-open-event="'+esc(e.id)+'"><span><b>'+esc(e.title)+'</b><small>'+esc(e.type)+'</small></span><strong>›</strong></button>';
  }).join('');
 }
 function openDetail(id,programId){
@@ -127,6 +127,14 @@ function openEventForm(){
  $('tcEventForm').reset();$('tcEventDate').value=selectedDate;$('tcEventModal').classList.add('open');$('tcEventModal').setAttribute('aria-hidden','false');document.body.style.overflow='hidden';$('tcEventTitle').focus();
 }
 function closeEventForm(){const m=$('tcEventModal');m.classList.remove('open');m.setAttribute('aria-hidden','true');document.body.style.overflow=''}
+function openEventDetail(id){
+ const event=db.events.find(x=>x.id===id),modal=$('tcEventDetailModal');if(!event||!modal)return;
+ $('tcEventDetailTitle').textContent=event.title||'Personal event';
+ $('tcEventDetailMeta').textContent=fmtDate(parseDate(event.date))+' · '+(event.type||'Personal');
+ $('tcEventDetailContent').innerHTML='<article class="card"><div class="heading" style="margin-top:0"><div><small>PERSONAL CALENDAR EVENT</small><h2>'+esc(event.title||'Untitled event')+'</h2></div><span class="str-chip">'+esc(event.type||'Personal')+'</span></div><p><b>Date:</b> '+esc(fmtDate(parseDate(event.date)))+'</p><div class="heading"><h3>NOTES</h3></div><p class="hint" style="white-space:pre-wrap">'+(event.notes?esc(event.notes):'No notes added for this event.')+'</p><button type="button" class="tc-delete wide" id="tcDeleteEventDetail" data-event-id="'+esc(event.id)+'">Delete event</button></article>';
+ modal.classList.add('open');modal.setAttribute('aria-hidden','false');document.body.style.overflow='hidden';$('tcEventDetailClose').focus();
+}
+function closeEventDetail(){const modal=$('tcEventDetailModal');if(!modal)return;modal.classList.remove('open');modal.setAttribute('aria-hidden','true');document.body.style.overflow=''}
 function init(){
  if(!$('tpImportButton'))return;
  $('tpImportStart').value=key(new Date());$('tpImportButton').onclick=()=>$('tpProgramFile').click();
@@ -141,10 +149,16 @@ function init(){
  $('tpCalendar').addEventListener('click',e=>{const b=e.target.closest('[data-tc-date]');if(b){selectedDate=b.dataset.tcDate;renderCalendar()}});
  $('tpSelectedDay').addEventListener('click',e=>{
   const w=e.target.closest('[data-tp-workout]');if(w){openDetail(w.dataset.tpWorkout,w.dataset.tpProgram);return}
-  const del=e.target.closest('[data-delete-event]');if(del){db.events=db.events.filter(x=>x.id!==del.dataset.deleteEvent);save();renderCalendar();toast('Calendar event removed')}
+  const event=e.target.closest('[data-open-event]');if(event){openEventDetail(event.dataset.openEvent)}
+ });
+ $('tcEventDetailContent').addEventListener('click',e=>{
+  const del=e.target.closest('#tcDeleteEventDetail');if(!del)return;
+  if(!confirm('Delete this personal calendar event?'))return;
+  db.events=db.events.filter(x=>x.id!==del.dataset.eventId);save();closeEventDetail();renderCalendar();toast('Calendar event removed');
  });
  $('tcAddEvent').onclick=openEventForm;$('tcEventClose').onclick=closeEventForm;
  $('tcEventModal').addEventListener('click',e=>{if(e.target===$('tcEventModal'))closeEventForm()});
+ $('tcEventDetailClose').onclick=closeEventDetail;$('tcEventDetailModal').addEventListener('click',e=>{if(e.target===$('tcEventDetailModal'))closeEventDetail()});
  $('tcEventCancel').onclick=closeEventForm;
  $('tcEventForm').onsubmit=e=>{
   e.preventDefault();const title=$('tcEventTitle').value.trim(),date=$('tcEventDate').value;
@@ -161,7 +175,8 @@ function init(){
  });
  $('tpWorkoutClose').onclick=closeDetail;$('tpWorkoutModal').addEventListener('click',e=>{if(e.target===$('tpWorkoutModal'))closeDetail()});
  $('tcEventModal').addEventListener('keydown',e=>{if(e.key==='Escape')closeEventForm()});
- document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDetail();closeEventForm()}});
+ $('tcEventDetailModal').addEventListener('keydown',e=>{if(e.key==='Escape')closeEventDetail()});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDetail();closeEventForm();closeEventDetail()}});
  $('tpRemoveProgram').onclick=()=>{const p=active();if(!p)return;if(!confirm('Remove this imported program and its completion marks? Standalone calendar events and all other ON data will remain.'))return;db.programs=db.programs.filter(x=>x.id!==p.id);db.activeId=db.programs[0]?.id||null;closeDetail();save();renderPrograms();toast('Program removed; personal events kept')};
  try{renderPrograms();renderCalendar()}catch(error){console.error('ON calendar render failed:',error);const grid=$('tpCalendar');if(grid)grid.innerHTML='<p class="hint">The calendar hit a data issue while loading. Your saved data has not been changed. Refresh ON and try again.</p>';const status=$('tpImportStatus');if(status)status.textContent='Calendar loading error: '+(error&&error.message?error.message:'Unknown error')}
 }
