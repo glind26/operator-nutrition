@@ -2,14 +2,14 @@
 const KEY='onTrainingPrograms_v1';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const read=()=>{try{const x=JSON.parse(localStorage.getItem(KEY)||'null');return x&&Array.isArray(x.programs)?x:{programs:[],activeId:null}}catch{return{programs:[],activeId:null}}};
-let db=read(),week=1,selectedWorkoutId=null;
+const read=()=>{try{const x=JSON.parse(localStorage.getItem(KEY)||'null');return x&&Array.isArray(x.programs)?{...x,events:Array.isArray(x.events)?x.events:[]}:{programs:[],events:[],activeId:null}}catch{return{programs:[],events:[],activeId:null}}};
+let db=read(),view='month',cursor=new Date(),selectedDate=key(new Date()),selectedWorkoutId=null;
 const save=()=>localStorage.setItem(KEY,JSON.stringify(db));
 const pad=n=>String(n).padStart(2,'0');
-const key=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+function key(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
 const parseDate=s=>{const [y,m,d]=String(s).split('-').map(Number);return new Date(y,m-1,d,12)};
 const shift=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
-const fmtDate=d=>d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+const fmtDate=d=>d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
 const active=()=>db.programs.find(p=>p.id===db.activeId)||null;
 const toast=m=>{const t=$('toast');if(t){t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200)}};
 function validate(p){
@@ -32,6 +32,16 @@ function validate(p){
  });
  return p;
 }
+function workoutsOn(date){
+ const out=[];
+ db.programs.forEach(p=>p.program.workouts.forEach(w=>{
+  const d=shift(parseDate(p.startDate),(w.week-1)*7+w.dayOffset);
+  if(key(d)===date)out.push({kind:'workout',workout:w,program:p,done:!!p.completed?.[w.id]});
+ }));
+ return out;
+}
+function eventsOn(date){return db.events.filter(e=>e.date===date).map(event=>({kind:'event',event}))}
+function entriesOn(date){return [...workoutsOn(date),...eventsOn(date)]}
 function renderPrograms(){
  const sel=$('tpProgramSelect'),list=$('tpProgramSummary');
  if(!sel||!list)return;
@@ -39,80 +49,119 @@ function renderPrograms(){
  if(db.activeId&&db.programs.some(p=>p.id===db.activeId))sel.value=db.activeId;
  else if(db.programs.length){db.activeId=db.programs[0].id;sel.value=db.activeId;save()}
  const p=active();
- if(!p){list.innerHTML='<p class="hint">No program imported yet. Import a JSON program or download the test program below.</p>';renderCalendar();return}
- const workouts=p.program.workouts,done=Object.keys(p.completed||{}).filter(id=>p.completed[id]).length;
- list.innerHTML='<div class="stats"><div><b>'+workouts.length+'</b><small>PLANNED SESSIONS</small></div><div><b>'+done+'</b><small>COMPLETED</small></div><div><b>'+p.program.durationWeeks+'</b><small>WEEKS</small></div></div><p class="hint">'+esc(p.program.description||'')+'</p><p class="hint"><b>Methodology:</b> '+esc(p.program.methodology?.name||'Not specified')+'</p>'+(p.program.programType==='TEST_ONLY'?'<p class="hint" style="color:#ff9a55"><b>TEST PROGRAM — NOT A TRAINING PRESCRIPTION.</b></p>':'');
- $('tpStartDate').value=p.startDate;
- week=Math.min(Math.max(1,week),p.program.durationWeeks);
+ if(!p){list.innerHTML='<p class="hint">No program imported. Your calendar can still contain standalone events.</p>';$('tpStartDate').value='';$('tpRemoveProgram').disabled=true}
+ else{
+  $('tpRemoveProgram').disabled=false;
+  const workouts=p.program.workouts,done=Object.keys(p.completed||{}).filter(id=>p.completed[id]).length;
+  list.innerHTML='<div class="stats"><div><b>'+workouts.length+'</b><small>PLANNED SESSIONS</small></div><div><b>'+done+'</b><small>COMPLETED</small></div><div><b>'+p.program.durationWeeks+'</b><small>WEEKS</small></div></div><p class="hint">'+esc(p.program.description||'')+'</p><p class="hint"><b>Methodology:</b> '+esc(p.program.methodology?.name||'Not specified')+'</p>'+(p.program.programType==='TEST_ONLY'?'<p class="hint" style="color:#ff9a55"><b>TEST PROGRAM — NOT A TRAINING PRESCRIPTION.</b></p>':'');
+  $('tpStartDate').value=p.startDate;
+ }
  renderCalendar();
 }
+function monthTitle(d){return d.toLocaleDateString(undefined,{month:'long',year:'numeric'})}
 function renderCalendar(){
- const p=active(),cal=$('tpCalendar'),label=$('tpWeekLabel'),detail=$('tpWorkoutDetail');
- if(!cal||!label||!detail)return;
- if(!p){label.textContent='No active program';cal.innerHTML='<p class="hint">Import a program to populate your calendar.</p>';detail.innerHTML='';return}
- const start=parseDate(p.startDate),weekStart=shift(start,(week-1)*7),weekEnd=shift(weekStart,6);
- label.textContent='WEEK '+week+' OF '+p.program.durationWeeks+' · '+fmtDate(weekStart)+' – '+fmtDate(weekEnd);
- const done=p.completed||{};
- cal.innerHTML=Array.from({length:7},(_,i)=>{
-  const date=shift(weekStart,i),offset=(week-1)*7+i;
-  const items=p.program.workouts.filter(w=>w.week===week&&w.dayOffset===i);
-  return '<article class="card tp-day"><div class="heading" style="margin-top:0"><div><small>'+esc(date.toLocaleDateString(undefined,{weekday:'long'}).toUpperCase())+'</small><h3>'+date.getDate()+' '+esc(date.toLocaleDateString(undefined,{month:'short'}))+'</h3></div><small>'+items.length+' SESSION'+(items.length===1?'':'S')+'</small></div>'+(items.length?items.map(w=>'<button class="tp-workout '+(done[w.id]?'tp-done':'')+'" data-tp-workout="'+esc(w.id)+'"><span><b>'+esc(w.title)+'</b><small>'+esc(w.discipline)+' · '+esc(w.sessionType||'Session')+(w.durationMinutes?' · '+w.durationMinutes+' min':'')+'</small></span><span>'+(done[w.id]?'✓':'›')+'</span></button>').join(''):'<p class="hint">No scheduled session</p>')+'</article>';
+ const grid=$('tpCalendar'),label=$('tpCalendarLabel'),dayPanel=$('tpSelectedDay');
+ if(!grid||!label||!dayPanel)return;
+ $('tpMonthView').classList.toggle('active',view==='month');$('tpWeekView').classList.toggle('active',view==='week');
+ $('tpPrevPeriod').disabled=false;$('tpNextPeriod').disabled=false;
+ label.textContent=view==='month'?monthTitle(cursor):'WEEK OF '+parseDate(selectedDate).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
+ if(view==='month'){
+  const first=new Date(cursor.getFullYear(),cursor.getMonth(),1,12),start=shift(first,-first.getDay());
+  const count=Math.ceil((first.getDay()+new Date(cursor.getFullYear(),cursor.getMonth()+1,0).getDate())/7)*7;
+  grid.className='tc-grid tc-month';
+  grid.innerHTML=['S','M','T','W','T','F','S'].map(d=>'<div class="tc-weekday">'+d+'</div>').join('')+Array.from({length:count},(_,i)=>{
+   const d=shift(start,i),date=key(d),items=entriesOn(date),outside=d.getMonth()!==cursor.getMonth();
+   return '<button class="tc-cell '+(outside?'tc-outside ':'')+(date===selectedDate?'tc-selected ':'')+(date===key(new Date())?'tc-today':'')+'" data-tc-date="'+date+'"><b>'+d.getDate()+'</b><span class="tc-dots">'+items.slice(0,4).map(x=>'<i class="'+(x.kind==='workout'?'tc-dot-workout':'tc-dot-event')+'"></i>').join('')+'</span><small>'+items.length+(items.length?' item'+(items.length===1?'':'s'):'')+'</small></button>';
+  }).join('');
+ }else{
+  const start=shift(parseDate(selectedDate),-parseDate(selectedDate).getDay());
+  grid.className='tc-grid tc-week';
+  grid.innerHTML=Array.from({length:7},(_,i)=>{
+   const d=shift(start,i),date=key(d),items=entriesOn(date);
+   return '<button class="tc-weekday-card '+(date===selectedDate?'tc-selected':'')+'" data-tc-date="'+date+'"><small>'+d.toLocaleDateString(undefined,{weekday:'short'}).toUpperCase()+'</small><b>'+d.getDate()+'</b><span>'+items.length+' item'+(items.length===1?'':'s')+'</span></button>';
+  }).join('');
+ }
+ renderSelectedDay();
+}
+function renderSelectedDay(){
+ const panel=$('tpSelectedDay'),date=selectedDate,items=entriesOn(date);
+ $('tpSelectedDate').textContent=fmtDate(parseDate(date));
+ if(!items.length){panel.innerHTML='<p class="hint">Nothing scheduled. Add an event or import a training program.</p>';return}
+ panel.innerHTML=items.map(item=>{
+  if(item.kind==='workout'){
+   const w=item.workout;
+   return '<button class="tc-entry tc-workout" data-tp-workout="'+esc(w.id)+'" data-tp-program="'+esc(item.program.id)+'"><span><b>'+esc(w.title)+'</b><small>PROGRAM · '+esc(item.program.program.name)+' · '+esc(w.discipline)+(w.durationMinutes?' · '+w.durationMinutes+' min':'')+'</small></span><strong>'+(item.done?'✓':'›')+'</strong></button>';
+  }
+  const e=item.event;
+  return '<div class="tc-entry tc-personal"><span><b>'+esc(e.title)+'</b><small>'+esc(e.type)+' '+(e.notes?'· '+esc(e.notes):'')+'</small></span><button class="tc-delete" data-delete-event="'+esc(e.id)+'" aria-label="Delete '+esc(e.title)+'">×</button></div>';
  }).join('');
- if(selectedWorkoutId&&!p.program.workouts.some(w=>w.id===selectedWorkoutId))selectedWorkoutId=null;
- detail.innerHTML='';
- $('tpPrevWeek').disabled=week<=1;$('tpNextWeek').disabled=week>=p.program.durationWeeks;
 }
-function openDetail(id){
- const p=active(),w=p&&p.program.workouts.find(x=>x.id===id),modal=$('tpWorkoutModal');
+function openDetail(id,programId){
+ const p=db.programs.find(x=>x.id===programId)||active(),w=p&&p.program.workouts.find(x=>x.id===id),modal=$('tpWorkoutModal');
  if(!p||!w||!modal)return;
- selectedWorkoutId=id;renderDetail(id);
- modal.classList.add('open');modal.setAttribute('aria-hidden','false');
- document.body.style.overflow='hidden';
- $('tpWorkoutClose').focus();
+ selectedWorkoutId=id;renderDetail(id,p);
+ modal.classList.add('open');modal.setAttribute('aria-hidden','false');document.body.style.overflow='hidden';$('tpWorkoutClose').focus();
 }
-function closeDetail(){
- const modal=$('tpWorkoutModal');if(!modal)return;
- modal.classList.remove('open');modal.setAttribute('aria-hidden','true');
- document.body.style.overflow='';
-}
-function renderDetail(id){
- const p=active(),w=p&&p.program.workouts.find(x=>x.id===id),el=$('tpWorkoutModalContent');if(!p||!w||!el)return;
+function closeDetail(){const modal=$('tpWorkoutModal');if(!modal)return;modal.classList.remove('open');modal.setAttribute('aria-hidden','true');document.body.style.overflow=''}
+function renderDetail(id,p=active()){
+ const w=p&&p.program.workouts.find(x=>x.id===id),el=$('tpWorkoutModalContent');if(!p||!w||!el)return;
  const done=!!(p.completed&&p.completed[id]);
  $('tpWorkoutModalTitle').textContent=w.title;
  $('tpWorkoutModalMeta').textContent=fmtDate(shift(parseDate(p.startDate),(w.week-1)*7+w.dayOffset))+' · WEEK '+w.week+' · '+w.discipline;
- el.innerHTML='<article class="card"><div class="heading" style="margin-top:0"><div><small>'+esc(w.discipline)+' · '+esc(w.sessionType||'SESSION')+'</small><h2>'+esc(w.title)+'</h2></div><span class="str-chip">'+(done?'COMPLETED':'PLANNED')+'</span></div><p>'+esc(w.objective)+'</p>'+(w.description?'<p class="hint">'+esc(w.description)+'</p>':'')+'<div class="stats"><div><b>'+(w.durationMinutes??'—')+'</b><small>MINUTES</small></div><div><b>'+esc(w.distance||'—')+'</b><small>DISTANCE</small></div><div><b>'+esc(w.load||'—')+'</b><small>LOAD</small></div></div>'+(w.targetIntensity?'<p><b>Target intensity:</b> '+esc(w.targetIntensity)+'</p>':'')+(w.steps?.length?'<div class="heading"><h3>SESSION INSTRUCTIONS</h3></div>'+w.steps.map((s,i)=>'<div class="result"><span><b>'+esc(s.label||('Step '+(i+1)))+'</b><small>'+esc(s.details||'')+'</small></span></div>').join(''):'')+(w.rationale?'<div class="heading"><h3>WHY THIS SESSION?</h3></div><p class="hint">'+esc(w.rationale)+'</p>':'')+(w.progression?'<p class="hint"><b>Progression:</b> '+esc(w.progression)+'</p>':'')+(w.recoveryNotes?'<p class="hint"><b>Recovery:</b> '+esc(w.recoveryNotes)+'</p>':'')+'<button class="primary wide" id="tpToggleComplete" data-id="'+esc(w.id)+'">'+(done?'Undo completion':'Mark complete')+'</button></article>';
+ el.innerHTML='<article class="card"><div class="heading" style="margin-top:0"><div><small>'+esc(w.discipline)+' · '+esc(w.sessionType||'SESSION')+'</small><h2>'+esc(w.title)+'</h2></div><span class="str-chip">'+(done?'COMPLETED':'PLANNED')+'</span></div><p>'+esc(w.objective)+'</p>'+(w.description?'<p class="hint">'+esc(w.description)+'</p>':'')+'<div class="stats"><div><b>'+(w.durationMinutes??'—')+'</b><small>MINUTES</small></div><div><b>'+esc(w.distance||'—')+'</b><small>DISTANCE</small></div><div><b>'+esc(w.load||'—')+'</b><small>LOAD</small></div></div>'+(w.targetIntensity?'<p><b>Target intensity:</b> '+esc(w.targetIntensity)+'</p>':'')+(w.steps?.length?'<div class="heading"><h3>SESSION INSTRUCTIONS</h3></div>'+w.steps.map((s,i)=>'<div class="result"><span><b>'+esc(s.label||('Step '+(i+1)))+'</b><small>'+esc(s.details||'')+'</small></span></div>').join(''):'')+(w.rationale?'<div class="heading"><h3>WHY THIS SESSION?</h3></div><p class="hint">'+esc(w.rationale)+'</p>':'')+(w.progression?'<p class="hint"><b>Progression:</b> '+esc(w.progression)+'</p>':'')+(w.recoveryNotes?'<p class="hint"><b>Recovery:</b> '+esc(w.recoveryNotes)+'</p>':'')+'<button class="primary wide" id="tpToggleComplete" data-id="'+esc(w.id)+'" data-program="'+esc(p.id)+'">'+(done?'Undo completion':'Mark complete')+'</button></article>';
 }
 function importFile(file){
  const reader=new FileReader();
  reader.onload=()=>{
   try{
-   const program=validate(JSON.parse(String(reader.result||'')));
-   const start=$('tpImportStart').value||key(new Date());
-   const duplicate=db.programs.find(x=>x.program.programId===program.programId&&x.startDate===start);
-   if(duplicate)throw Error('This program is already imported with that start date.');
+   const program=validate(JSON.parse(String(reader.result||''))),start=$('tpImportStart').value||key(new Date());
+   if(db.programs.some(x=>x.program.programId===program.programId&&x.startDate===start))throw Error('This program is already imported with that start date.');
    const record={id:'tp-'+Date.now(),startDate:start,importedAt:new Date().toISOString(),program,completed:{}};
-   db.programs.unshift(record);db.activeId=record.id;week=1;selectedWorkoutId=null;save();renderPrograms();toast('Program imported — calendar populated');
+   db.programs.unshift(record);db.activeId=record.id;selectedDate=start;cursor=parseDate(start);save();renderPrograms();toast('Program imported — calendar populated');
   }catch(e){$('tpImportStatus').textContent='Import failed: '+e.message;toast('Program import failed')}
  };
- reader.onerror=()=>{$('tpImportStatus').textContent='Could not read that file.'};
- reader.readAsText(file);
+ reader.onerror=()=>{$('tpImportStatus').textContent='Could not read that file.'};reader.readAsText(file);
 }
+function openEventForm(){
+ $('tcEventForm').reset();$('tcEventDate').value=selectedDate;$('tcEventModal').classList.add('open');$('tcEventModal').setAttribute('aria-hidden','false');document.body.style.overflow='hidden';$('tcEventTitle').focus();
+}
+function closeEventForm(){const m=$('tcEventModal');m.classList.remove('open');m.setAttribute('aria-hidden','true');document.body.style.overflow=''}
 function init(){
  if(!$('tpImportButton'))return;
- $('tpImportStart').value=key(new Date());
- $('tpImportButton').onclick=()=>$('tpProgramFile').click();
+ $('tpImportStart').value=key(new Date());$('tpImportButton').onclick=()=>$('tpProgramFile').click();
  $('tpProgramFile').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(f){$('tpImportStatus').textContent='Validating program…';importFile(f)}e.target.value=''});
- $('tpProgramSelect').addEventListener('change',e=>{db.activeId=e.target.value;week=1;selectedWorkoutId=null;closeDetail();save();renderPrograms()});
- $('tpStartDate').addEventListener('change',e=>{const p=active();if(!p||!e.target.value)return;p.startDate=e.target.value;week=1;selectedWorkoutId=null;save();renderPrograms();toast('Program start date updated')});
- $('tpPrevWeek').onclick=()=>{week=Math.max(1,week-1);selectedWorkoutId=null;renderCalendar()};
- $('tpNextWeek').onclick=()=>{const p=active();week=Math.min(p?p.program.durationWeeks:1,week+1);selectedWorkoutId=null;renderCalendar()};
- $('tpCalendar').addEventListener('click',e=>{const b=e.target.closest('[data-tp-workout]');if(b){openDetail(b.dataset.tpWorkout)}});
- $('tpWorkoutModalContent').addEventListener('click',e=>{const b=e.target.closest('#tpToggleComplete');if(!b)return;const p=active(),id=b.dataset.id;if(!p)return;p.completed=p.completed||{};if(p.completed[id])delete p.completed[id];else p.completed[id]=new Date().toISOString();save();renderPrograms();selectedWorkoutId=id;renderDetail(id);toast(p.completed[id]?'Session marked complete':'Completion undone')});
- $('tpWorkoutClose').onclick=closeDetail;
- $('tpWorkoutModal').addEventListener('click',e=>{if(e.target===$('tpWorkoutModal'))closeDetail()});
- document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('tpWorkoutModal').classList.contains('open'))closeDetail()});
- $('tpRemoveProgram').onclick=()=>{const p=active();if(!p)return;if(!confirm('Remove this imported program and its completion marks? Your existing workouts and other ON data will not be affected.'))return;db.programs=db.programs.filter(x=>x.id!==p.id);db.activeId=db.programs[0]?.id||null;week=1;selectedWorkoutId=null;closeDetail();save();renderPrograms();toast('Imported program removed')};
- renderPrograms();
+ $('tpProgramSelect').addEventListener('change',e=>{db.activeId=e.target.value;closeDetail();save();renderPrograms()});
+ $('tpStartDate').addEventListener('change',e=>{const p=active();if(!p||!e.target.value)return;p.startDate=e.target.value;selectedDate=e.target.value;cursor=parseDate(e.target.value);save();renderPrograms();toast('Program start date updated')});
+ $('tpPrevPeriod').onclick=()=>{if(view==='month')cursor=new Date(cursor.getFullYear(),cursor.getMonth()-1,1,12);else selectedDate=key(shift(parseDate(selectedDate),-7));renderCalendar()};
+ $('tpNextPeriod').onclick=()=>{if(view==='month')cursor=new Date(cursor.getFullYear(),cursor.getMonth()+1,1,12);else selectedDate=key(shift(parseDate(selectedDate),7));renderCalendar()};
+ $('tpToday').onclick=()=>{const d=new Date();selectedDate=key(d);cursor=d;renderCalendar()};
+ $('tpMonthView').onclick=()=>{view='month';cursor=parseDate(selectedDate);renderCalendar()};
+ $('tpWeekView').onclick=()=>{view='week';renderCalendar()};
+ $('tpCalendar').addEventListener('click',e=>{const b=e.target.closest('[data-tc-date]');if(b){selectedDate=b.dataset.tcDate;renderCalendar()}});
+ $('tpSelectedDay').addEventListener('click',e=>{
+  const w=e.target.closest('[data-tp-workout]');if(w){openDetail(w.dataset.tpWorkout,w.dataset.tpProgram);return}
+  const del=e.target.closest('[data-delete-event]');if(del){db.events=db.events.filter(x=>x.id!==del.dataset.deleteEvent);save();renderCalendar();toast('Calendar event removed')}
+ });
+ $('tcAddEvent').onclick=openEventForm;$('tcEventClose').onclick=closeEventForm;
+ $('tcEventModal').addEventListener('click',e=>{if(e.target===$('tcEventModal'))closeEventForm()});
+ $('tcEventForm').onsubmit=e=>{
+  e.preventDefault();const title=$('tcEventTitle').value.trim(),date=$('tcEventDate').value;
+  if(!title||!date)return;
+  db.events.push({id:'evt-'+Date.now(),title,date,type:$('tcEventType').value,notes:$('tcEventNotes').value.trim(),createdAt:new Date().toISOString()});
+  selectedDate=date;cursor=parseDate(date);save();closeEventForm();renderCalendar();toast('Event added to calendar');
+ };
+ $('tpWorkoutModalContent').addEventListener('click',e=>{
+  const b=e.target.closest('#tpToggleComplete');if(!b)return;
+  const p=db.programs.find(x=>x.id===b.dataset.program);if(!p)return;
+  const id=b.dataset.id;p.completed=p.completed||{};
+  if(p.completed[id])delete p.completed[id];else p.completed[id]=new Date().toISOString();
+  save();renderCalendar();renderDetail(id,p);toast(p.completed[id]?'Session marked complete':'Completion undone');
+ });
+ $('tpWorkoutClose').onclick=closeDetail;$('tpWorkoutModal').addEventListener('click',e=>{if(e.target===$('tpWorkoutModal'))closeDetail()});
+ $('tcEventModal').addEventListener('keydown',e=>{if(e.key==='Escape')closeEventForm()});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDetail();closeEventForm()}});
+ $('tpRemoveProgram').onclick=()=>{const p=active();if(!p)return;if(!confirm('Remove this imported program and its completion marks? Standalone calendar events and all other ON data will remain.'))return;db.programs=db.programs.filter(x=>x.id!==p.id);db.activeId=db.programs[0]?.id||null;closeDetail();save();renderPrograms();toast('Program removed; personal events kept')};
+ renderPrograms();renderCalendar();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
