@@ -14,13 +14,13 @@ function fill(){let x=p();for(let [id,key] of Object.entries({feet:'feet',inches
 $('settingsForm').onsubmit=e=>{e.preventDefault();Object.assign(p(),{feet:n($('feet').value),inches:n($('inches').value),age:n($('age').value),sex:$('sex').value,weight:n($('currentWt').value),goal:n($('goalWt').value),activity:n($('activity').value),pace:n($('pace').value),protein:n($('proteinTarget').value)});let t=targets();p().carbs=Math.max(100,Math.round((t.cal-p().protein*4-p().fat*9)/4));p().fat=Math.round(p().weight*.35);save();render();toast('Targets updated')};
 async function search(){let q=$('foodSearch').value.trim();if(!q)return;$('results').innerHTML='<p class="hint">Searching…</p>';try{let r=await fetch('https://world.openfoodfacts.org/cgi/search.pl?search_terms='+encodeURIComponent(q)+'&search_simple=1&action=process&json=1&page_size=8');if(!r.ok)throw 0;let d=await r.json(),items=(d.products||[]).filter(x=>x.product_name&&x.nutriments).slice(0,8);window.foundFoods=items.map(x=>{let z=x.nutriments||{};return{name:x.product_name,cal:Math.round(z['energy-kcal_100g']||0),pro:Math.round(z.proteins_100g||0),carb:Math.round(z.carbohydrates_100g||0),fat:Math.round(z.fat_100g||0),meal:'Snack'}});$('results').innerHTML=window.foundFoods.length?window.foundFoods.map((f,i)=>'<div class="result"><span><b>'+esc(f.name)+'</b><small>Per 100g · '+f.cal+' kcal · P '+f.pro+'g · C '+f.carb+'g · F '+f.fat+'g</small></span><button data-found="'+i+'">Add</button></div>').join(''):'<p class="hint">No matches. Try another search or add manually.</p>'}catch{$('results').innerHTML='<p class="hint">Food search unavailable. Check connection or use manual entry.</p>'}}
 $('searchBtn').onclick=search;$('foodSearch').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search()}};$('results').onclick=e=>{let b=e.target.closest('[data-found]');if(b){today().foods.push(window.foundFoods[n(b.dataset.found)]);save();render();toast('Added per 100g — adjust serving if needed')}};render();
-const ON_VERSION='1.0.5';
+const ON_VERSION='1.0.6';
 const versionStatus=document.getElementById('onVersionStatus');
 const refreshButton=document.getElementById('onRefreshApp');
 const versionLabel=document.getElementById('onInstalledVersion');
 if(versionLabel)versionLabel.textContent='v'+ON_VERSION;
 async function checkONVersion(){
-  if(!versionStatus)return;
+  if(!versionStatus)return null;
   try{
     const response=await fetch('./version.json?check='+Date.now(),{cache:'no-store'});
     if(!response.ok)throw new Error('Version check unavailable');
@@ -34,55 +34,76 @@ async function checkONVersion(){
   }
 }
 if('serviceWorker'in navigator){
-  let registration;
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(window.onRefreshWaiting){window.onRefreshWaiting=false;location.reload()}});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    if(window.onRefreshWaiting){window.onRefreshWaiting=false;location.reload()}
+  });
   addEventListener('load',async()=>{
-    try{registration=await navigator.serviceWorker.register('./sw.js?v=1.0.5',{updateViaCache:'none'});await registration.update();await checkONVersion()}catch{await checkONVersion()}
+    try{
+      const reg=await navigator.serviceWorker.register('./sw.js?v=1.0.6',{updateViaCache:'none'});
+      await reg.update();
+      await checkONVersion();
+    }catch{await checkONVersion()}
   });
 }
 if(refreshButton)refreshButton.addEventListener('click',async()=>{
   refreshButton.disabled=true;
-  refreshButton.textContent='Installing update…';
+  refreshButton.textContent='Checking…';
   window.onRefreshWaiting=true;
+  let reloading=false;
   try{
     const newest=await checkONVersion();
-    if(!('serviceWorker'in navigator))throw new Error('Service workers unavailable');
-    const reg=await navigator.serviceWorker.register('./sw.js?v=1.0.5',{updateViaCache:'none'});
+    if(!('serviceWorker'in navigator))throw new Error('Service workers are unavailable in this browser');
+    const reg=await navigator.serviceWorker.register('./sw.js?v=1.0.6',{updateViaCache:'none'});
     await reg.update();
-    let worker=reg.installing||reg.waiting;
+    let worker=reg.waiting||reg.installing;
     if(worker){
       if(worker.state!=='installed'&&worker.state!=='activated'){
+        refreshButton.textContent='Installing update…';
         await new Promise((resolve,reject)=>{
-          const timeout=setTimeout(()=>reject(new Error('Update installation timed out')),20000);
-          worker.addEventListener('statechange',()=>{
-            if(worker.state==='installed'||worker.state==='activated'){clearTimeout(timeout);resolve()}
-            if(worker.state==='redundant'){clearTimeout(timeout);reject(new Error('Update worker became redundant'))}
-          });
+          let timeout=setTimeout(()=>finish(new Error('The update took too long to install')),25000);
+          const finish=error=>{
+            clearTimeout(timeout);
+            worker.removeEventListener('statechange',onState);
+            error?reject(error):resolve();
+          };
+          const onState=()=>{
+            if(worker.state==='installed'||worker.state==='activated')finish();
+            else if(worker.state==='redundant')finish(new Error('The update could not be installed'));
+          };
+          worker.addEventListener('statechange',onState);
+          onState();
         });
       }
-      if(reg.waiting)reg.waiting.postMessage({type:'SKIP_WAITING'});
-      else if(reg.installing&&reg.installing.state==='installed')reg.installing.postMessage({type:'SKIP_WAITING'});
-      if(navigator.serviceWorker.controller){
-        await new Promise((resolve,reject)=>{
-          const timeout=setTimeout(()=>reject(new Error('Activation timed out')),15000);
-          navigator.serviceWorker.addEventListener('controllerchange',()=>{clearTimeout(timeout);resolve()},{once:true});
+      const waiting=reg.waiting||(worker.state==='installed'?worker:null);
+      if(waiting){
+        refreshButton.textContent='Activating update…';
+        const changed=new Promise(resolve=>{
+          if(!navigator.serviceWorker.controller){resolve();return}
+          navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true});
         });
+        waiting.postMessage({type:'SKIP_WAITING'});
+        await Promise.race([changed,new Promise(resolve=>setTimeout(resolve,12000))]);
+        reloading=true;
+        window.onRefreshWaiting=false;
+        location.reload();
+        return;
       }
-      location.reload();
-      return;
     }
     window.onRefreshWaiting=false;
     if(newest&&newest!==ON_VERSION){
-      versionStatus.textContent='Update v'+newest+' is published, but iOS did not install it. Open ON in Safari once, then try Refresh again.';
+      versionStatus.textContent='Version '+newest+' is published, but this browser has not installed it yet. Open ON in Safari, leave it open briefly, then tap Refresh ON again.';
     }else{
-      versionStatus.textContent='ON is up to date (v'+ON_VERSION+'). Reloading…';
+      versionStatus.textContent='ON is up to date (v'+ON_VERSION+'). Reloading the app…';
+      reloading=true;
       location.reload();
     }
   }catch(error){
     window.onRefreshWaiting=false;
-    versionStatus.textContent='Update could not finish ('+error.message+'). Open ON in Safari and tap Refresh again.';
+    versionStatus.textContent='Refresh hit a snag: '+error.message+'. Your saved data is safe. Try opening ON in Safari and refreshing once more.';
   }finally{
-    refreshButton.disabled=false;
-    refreshButton.textContent='↻ Check for updates / Refresh ON';
+    if(!reloading){
+      refreshButton.disabled=false;
+      refreshButton.textContent='↻ Check for updates / Refresh ON';
+    }
   }
 });
