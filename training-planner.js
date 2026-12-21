@@ -59,12 +59,27 @@ function renderCalendar(){
   return '<article class="card tp-day"><div class="heading" style="margin-top:0"><div><small>'+esc(date.toLocaleDateString(undefined,{weekday:'long'}).toUpperCase())+'</small><h3>'+date.getDate()+' '+esc(date.toLocaleDateString(undefined,{month:'short'}))+'</h3></div><small>'+items.length+' SESSION'+(items.length===1?'':'S')+'</small></div>'+(items.length?items.map(w=>'<button class="tp-workout '+(done[w.id]?'tp-done':'')+'" data-tp-workout="'+esc(w.id)+'"><span><b>'+esc(w.title)+'</b><small>'+esc(w.discipline)+' · '+esc(w.sessionType||'Session')+(w.durationMinutes?' · '+w.durationMinutes+' min':'')+'</small></span><span>'+(done[w.id]?'✓':'›')+'</span></button>').join(''):'<p class="hint">No scheduled session</p>')+'</article>';
  }).join('');
  if(selectedWorkoutId&&!p.program.workouts.some(w=>w.id===selectedWorkoutId))selectedWorkoutId=null;
- if(selectedWorkoutId)renderDetail(selectedWorkoutId);else detail.innerHTML='<p class="hint">Select a scheduled session to view its instructions and training rationale.</p>';
+ detail.innerHTML='';
  $('tpPrevWeek').disabled=week<=1;$('tpNextWeek').disabled=week>=p.program.durationWeeks;
 }
+function openDetail(id){
+ const p=active(),w=p&&p.program.workouts.find(x=>x.id===id),modal=$('tpWorkoutModal');
+ if(!p||!w||!modal)return;
+ selectedWorkoutId=id;renderDetail(id);
+ modal.classList.add('open');modal.setAttribute('aria-hidden','false');
+ document.body.style.overflow='hidden';
+ $('tpWorkoutClose').focus();
+}
+function closeDetail(){
+ const modal=$('tpWorkoutModal');if(!modal)return;
+ modal.classList.remove('open');modal.setAttribute('aria-hidden','true');
+ document.body.style.overflow='';
+}
 function renderDetail(id){
- const p=active(),w=p&&p.program.workouts.find(x=>x.id===id),el=$('tpWorkoutDetail');if(!p||!w||!el)return;
+ const p=active(),w=p&&p.program.workouts.find(x=>x.id===id),el=$('tpWorkoutModalContent');if(!p||!w||!el)return;
  const done=!!(p.completed&&p.completed[id]);
+ $('tpWorkoutModalTitle').textContent=w.title;
+ $('tpWorkoutModalMeta').textContent=fmtDate(shift(parseDate(p.startDate),(w.week-1)*7+w.dayOffset))+' · WEEK '+w.week+' · '+w.discipline;
  el.innerHTML='<article class="card"><div class="heading" style="margin-top:0"><div><small>'+esc(w.discipline)+' · '+esc(w.sessionType||'SESSION')+'</small><h2>'+esc(w.title)+'</h2></div><span class="str-chip">'+(done?'COMPLETED':'PLANNED')+'</span></div><p>'+esc(w.objective)+'</p>'+(w.description?'<p class="hint">'+esc(w.description)+'</p>':'')+'<div class="stats"><div><b>'+(w.durationMinutes??'—')+'</b><small>MINUTES</small></div><div><b>'+esc(w.distance||'—')+'</b><small>DISTANCE</small></div><div><b>'+esc(w.load||'—')+'</b><small>LOAD</small></div></div>'+(w.targetIntensity?'<p><b>Target intensity:</b> '+esc(w.targetIntensity)+'</p>':'')+(w.steps?.length?'<div class="heading"><h3>SESSION INSTRUCTIONS</h3></div>'+w.steps.map((s,i)=>'<div class="result"><span><b>'+esc(s.label||('Step '+(i+1)))+'</b><small>'+esc(s.details||'')+'</small></span></div>').join(''):'')+(w.rationale?'<div class="heading"><h3>WHY THIS SESSION?</h3></div><p class="hint">'+esc(w.rationale)+'</p>':'')+(w.progression?'<p class="hint"><b>Progression:</b> '+esc(w.progression)+'</p>':'')+(w.recoveryNotes?'<p class="hint"><b>Recovery:</b> '+esc(w.recoveryNotes)+'</p>':'')+'<button class="primary wide" id="tpToggleComplete" data-id="'+esc(w.id)+'">'+(done?'Undo completion':'Mark complete')+'</button></article>';
 }
 function importFile(file){
@@ -91,9 +106,12 @@ function init(){
  $('tpStartDate').addEventListener('change',e=>{const p=active();if(!p||!e.target.value)return;p.startDate=e.target.value;week=1;selectedWorkoutId=null;save();renderPrograms();toast('Program start date updated')});
  $('tpPrevWeek').onclick=()=>{week=Math.max(1,week-1);selectedWorkoutId=null;renderCalendar()};
  $('tpNextWeek').onclick=()=>{const p=active();week=Math.min(p?p.program.durationWeeks:1,week+1);selectedWorkoutId=null;renderCalendar()};
- $('tpCalendar').addEventListener('click',e=>{const b=e.target.closest('[data-tp-workout]');if(b){selectedWorkoutId=b.dataset.tpWorkout;renderDetail(selectedWorkoutId)}});
- $('tpWorkoutDetail').addEventListener('click',e=>{const b=e.target.closest('#tpToggleComplete');if(!b)return;const p=active(),id=b.dataset.id;if(!p)return;p.completed=p.completed||{};if(p.completed[id])delete p.completed[id];else p.completed[id]=new Date().toISOString();save();renderPrograms();selectedWorkoutId=id;renderDetail(id);toast(p.completed[id]?'Session marked complete':'Completion undone')});
- $('tpRemoveProgram').onclick=()=>{const p=active();if(!p)return;if(!confirm('Remove this imported program and its completion marks? Your existing workouts and other ON data will not be affected.'))return;db.programs=db.programs.filter(x=>x.id!==p.id);db.activeId=db.programs[0]?.id||null;week=1;selectedWorkoutId=null;save();renderPrograms();toast('Imported program removed')};
+ $('tpCalendar').addEventListener('click',e=>{const b=e.target.closest('[data-tp-workout]');if(b){openDetail(b.dataset.tpWorkout)}});
+ $('tpWorkoutModalContent').addEventListener('click',e=>{const b=e.target.closest('#tpToggleComplete');if(!b)return;const p=active(),id=b.dataset.id;if(!p)return;p.completed=p.completed||{};if(p.completed[id])delete p.completed[id];else p.completed[id]=new Date().toISOString();save();renderPrograms();selectedWorkoutId=id;renderDetail(id);toast(p.completed[id]?'Session marked complete':'Completion undone')});
+ $('tpWorkoutClose').onclick=closeDetail;
+ $('tpWorkoutModal').addEventListener('click',e=>{if(e.target===$('tpWorkoutModal'))closeDetail()});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('tpWorkoutModal').classList.contains('open'))closeDetail()});
+ $('tpRemoveProgram').onclick=()=>{const p=active();if(!p)return;if(!confirm('Remove this imported program and its completion marks? Your existing workouts and other ON data will not be affected.'))return;db.programs=db.programs.filter(x=>x.id!==p.id);db.activeId=db.programs[0]?.id||null;week=1;selectedWorkoutId=null;closeDetail();save();renderPrograms();toast('Imported program removed')};
  renderPrograms();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
