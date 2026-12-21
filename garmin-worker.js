@@ -42,7 +42,7 @@ function safeEqual(a, b) {
   return diff === 0;
 }
 
-const validDate = value => /^\\d{4}-\\d{2}-\\d{2}$/.test(value || "");
+const validDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value || "");
 
 function getDateRange(body, defaultDays) {
   const endDate = validDate(body.endDate)
@@ -178,7 +178,7 @@ export default {
 
       // ORIGINAL WORKOUT SYNC ROUTE — kept intact.
       if (pathname === "/sync") {
-        const datePattern = /^\\d{4}-\\d{2}-\\d{2}$/;
+        const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 
         const endDate = datePattern.test(body.endDate || "")
           ? body.endDate
