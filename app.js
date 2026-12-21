@@ -14,7 +14,7 @@ function fill(){let x=p();for(let [id,key] of Object.entries({feet:'feet',inches
 $('settingsForm').onsubmit=e=>{e.preventDefault();Object.assign(p(),{feet:n($('feet').value),inches:n($('inches').value),age:n($('age').value),sex:$('sex').value,weight:n($('currentWt').value),goal:n($('goalWt').value),activity:n($('activity').value),pace:n($('pace').value),protein:n($('proteinTarget').value)});let t=targets();p().carbs=Math.max(100,Math.round((t.cal-p().protein*4-p().fat*9)/4));p().fat=Math.round(p().weight*.35);save();render();toast('Targets updated')};
 async function search(){let q=$('foodSearch').value.trim();if(!q)return;$('results').innerHTML='<p class="hint">Searching…</p>';try{let r=await fetch('https://world.openfoodfacts.org/cgi/search.pl?search_terms='+encodeURIComponent(q)+'&search_simple=1&action=process&json=1&page_size=8');if(!r.ok)throw 0;let d=await r.json(),items=(d.products||[]).filter(x=>x.product_name&&x.nutriments).slice(0,8);window.foundFoods=items.map(x=>{let z=x.nutriments||{};return{name:x.product_name,cal:Math.round(z['energy-kcal_100g']||0),pro:Math.round(z.proteins_100g||0),carb:Math.round(z.carbohydrates_100g||0),fat:Math.round(z.fat_100g||0),meal:'Snack'}});$('results').innerHTML=window.foundFoods.length?window.foundFoods.map((f,i)=>'<div class="result"><span><b>'+esc(f.name)+'</b><small>Per 100g · '+f.cal+' kcal · P '+f.pro+'g · C '+f.carb+'g · F '+f.fat+'g</small></span><button data-found="'+i+'">Add</button></div>').join(''):'<p class="hint">No matches. Try another search or add manually.</p>'}catch{$('results').innerHTML='<p class="hint">Food search unavailable. Check connection or use manual entry.</p>'}}
 $('searchBtn').onclick=search;$('foodSearch').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search()}};$('results').onclick=e=>{let b=e.target.closest('[data-found]');if(b){today().foods.push(window.foundFoods[n(b.dataset.found)]);save();render();toast('Added per 100g — adjust serving if needed')}};render();
-const ON_VERSION='1.0.8';
+const ON_VERSION='1.0.9';
 const versionStatus=document.getElementById('onVersionStatus');
 const refreshButton=document.getElementById('onRefreshApp');
 const versionLabel=document.getElementById('onInstalledVersion');
@@ -39,7 +39,7 @@ if('serviceWorker'in navigator){
   });
   addEventListener('load',async()=>{
     try{
-      const reg=await navigator.serviceWorker.register('./sw.js?v=1.0.8',{updateViaCache:'none'});
+      const reg=await navigator.serviceWorker.register('./sw.js?v=1.0.9',{updateViaCache:'none'});
       await reg.update();
       await checkONVersion();
     }catch{await checkONVersion()}
