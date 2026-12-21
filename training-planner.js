@@ -144,6 +144,7 @@ function init(){
  });
  $('tcAddEvent').onclick=openEventForm;$('tcEventClose').onclick=closeEventForm;
  $('tcEventModal').addEventListener('click',e=>{if(e.target===$('tcEventModal'))closeEventForm()});
+ $('tcEventCancel').onclick=closeEventForm;
  $('tcEventForm').onsubmit=e=>{
   e.preventDefault();const title=$('tcEventTitle').value.trim(),date=$('tcEventDate').value;
   if(!title||!date)return;
